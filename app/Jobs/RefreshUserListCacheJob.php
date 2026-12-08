@@ -53,7 +53,7 @@ class RefreshUserListCacheJob implements ShouldQueue
 
             $perPage = $this->filters['per_page'] ?? 10;
 
-            $data = $query->paginate($perPage);
+            $data = $query->paginate($perPage, ['*'], 'page', $this->filters['page'] ?? 1);
 
             $result = [
                 'data' => collect($data->items())
