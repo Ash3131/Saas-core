@@ -144,7 +144,7 @@ class UserRepository implements UserRepositoryInterface
 
         $perPage = $filters['per_page'] ?? 10;
 
-        $data = $query->paginate($perPage);
+        $data = $query->paginate($perPage, ['*'], 'page', $filters['page']);
 
         $result = [
             'data' => collect($data->items())->map(fn($u) => $u->toArray())->toArray(),
