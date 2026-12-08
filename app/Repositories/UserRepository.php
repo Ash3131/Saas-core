@@ -139,7 +139,7 @@ class UserRepository implements UserRepositoryInterface
         if (!empty($filters['sort_by']) && !empty($filters['sort_order'])) {
             $query->orderBy($filters['sort_by'], $filters['sort_order']);
         } else {
-            $query->latest();
+            $query->latest()->orderByDesc('id');
         }
 
         $perPage = $filters['per_page'] ?? 10;

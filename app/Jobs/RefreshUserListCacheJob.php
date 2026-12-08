@@ -48,7 +48,7 @@ class RefreshUserListCacheJob implements ShouldQueue
                     $this->filters['sort_order']
                 );
             } else {
-                $query->latest();
+                $query->latest()->orderByDesc('id');
             }
 
             $perPage = $this->filters['per_page'] ?? 10;
