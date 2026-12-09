@@ -110,10 +110,11 @@ Route → Controller → Service → Repository (via Interface) → Model / DB
 Fix only when agreed with Ashwin; don't silently rewrite.
 
 1. `ActivityLog::$fillable` is missing `company_id`, so audit logs never store the company.
-2. `RefreshUserListCacheJob` calls `paginate()` in a queue worker, where there is no request, so it always fetches page 1 and overwrites page 2+ keys with page 1 data. It also uses a 10-min TTL while the main path uses 3 min, and it re-queries on every hit (once per 30s lock window).
+2. ✅ FIXED (Dec 9): repository and job now pass the page explicitly: `paginate($perPage, ['*'], 'page', $filters['page'])`. Still open: the job uses a 10-min TTL while the main path uses 3 min, and it re-queries on every hit (once per 30s lock window).
 3. `CheckPermission` lets any request through when route `{id}` equals the user's own id. That allows self-**delete** without `delete_users`.
 4. The single-user cache key depends on the *viewer's* scope, so an update or delete by a super admin leaves the company-scoped key stale (and vice versa) for up to 10 min.
-5. `getAll()` receives `$request->all()`: unknown params grow the set of cache keys, `per_page` is unbounded, and `sort_by`/`sort_order` aren't whitelisted (a bad value gives a 500).
+5. `getAll()` receives `$request->all()`: unknown params grow the set of cache keys, `per_page` is unbounded, and `sort_by`/`sort_order` aren't whitelisted (a bad value gives a 500; `sort_by=password` works). **Next up:** whitelist `['id','name','email','created_at']` + asc/desc in repository and job (dashboard sorting is now live).
+   - ✅ Dec 9: default ordering is now `latest()->orderByDesc('id')` (stable tiebreaker for pagination) in repository and job.
 6. `hasRole()` / `hasPermission()` hit the DB on every call; `CompanyScope` calls `hasRole()` on every User query.
 7. `incrementUserListVersion()` does get+put (not atomic). `Cache::increment` would be safer.
 8. Empty `down()` in `add_company_id_to_users` and `add_deleted_at_to_users` migrations.
