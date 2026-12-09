@@ -42,11 +42,13 @@ class RefreshUserListCacheJob implements ShouldQueue
                 });
             }
 
-            if (!empty($this->filters['sort_by']) && !empty($this->filters['sort_order'])) {
-                $query->orderBy(
-                    $this->filters['sort_by'],
-                    $this->filters['sort_order']
-                );
+            $allowedSorts = ['id', 'name', 'email', 'created_at'];
+
+            $sortBy = in_array($filters['sort_by'] ?? null, $allowedSorts) ? $filters['sort_by'] : null;
+            $sortOrder = ($filters['sort_order'] ?? 'asc') === 'desc' ? 'desc' : 'asc';
+                    
+            if ($sortBy) {
+                $query->orderBy($sortBy, $sortOrder)->orderByDesc('id');
             } else {
                 $query->latest()->orderByDesc('id');
             }

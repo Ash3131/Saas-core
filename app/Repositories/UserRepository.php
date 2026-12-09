@@ -136,8 +136,13 @@ class UserRepository implements UserRepositoryInterface
             });
         }
 
-        if (!empty($filters['sort_by']) && !empty($filters['sort_order'])) {
-            $query->orderBy($filters['sort_by'], $filters['sort_order']);
+        $allowedSorts = ['id', 'name', 'email', 'created_at'];
+
+        $sortBy = in_array($filters['sort_by'] ?? null, $allowedSorts) ? $filters['sort_by'] : null;
+        $sortOrder = ($filters['sort_order'] ?? 'asc') === 'desc' ? 'desc' : 'asc';
+            
+        if ($sortBy) {
+            $query->orderBy($sortBy, $sortOrder)->orderByDesc('id');
         } else {
             $query->latest()->orderByDesc('id');
         }
