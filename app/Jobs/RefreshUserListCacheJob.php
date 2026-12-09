@@ -44,8 +44,8 @@ class RefreshUserListCacheJob implements ShouldQueue
 
             $allowedSorts = ['id', 'name', 'email', 'created_at'];
 
-            $sortBy = in_array($filters['sort_by'] ?? null, $allowedSorts) ? $filters['sort_by'] : null;
-            $sortOrder = ($filters['sort_order'] ?? 'asc') === 'desc' ? 'desc' : 'asc';
+            $sortBy = in_array($this->filters['sort_by'] ?? null, $allowedSorts) ? $this->filters['sort_by'] : null;
+            $sortOrder = ($this->filters['sort_order'] ?? 'asc') === 'desc' ? 'desc' : 'asc';
                     
             if ($sortBy) {
                 $query->orderBy($sortBy, $sortOrder)->orderByDesc('id');
