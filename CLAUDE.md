@@ -91,7 +91,11 @@ Route → Controller → Service → Repository (via Interface) → Model / DB
 | DELETE | `/users/{id}` (soft delete) | delete_users |
 
 ### Audit logs
-`activity_logs` table / `ActivityLog` model. `UserService::logActivity()` records created/updated/deleted with old/new values (updates log only changed fields).
+`activity_logs` table / `ActivityLog` model. `UserService::logActivity()` records created/updated/deleted with old/new values (updates log only changed fields). `company_id` is now stored (the affected user's company, else the actor's). `ActivityLog::actor()` loads the user without `CompanyScope`.
+- `GET /api/activity-logs?per_page=` (default 8, max 50): `data` = id, action, subject (`User #12`), label (name), actor, created_at; non-super-admins only see their `company_id`.
+
+### Dashboard (added Dec 23)
+- `GET /api/dashboard/signups?days=7` (1 to 30): signups per day with zero-filled days; `meta` = days, total. `CompanyScope` and soft deletes apply automatically.
 
 ### Notifications
 `UserCreatedNotification`: queued (`mail` → `high` queue, `database` → `default`), 3 tries, backoff `[10, 30]`. Sent to the admin who created the user.
@@ -109,7 +113,7 @@ Route → Controller → Service → Repository (via Interface) → Model / DB
 
 Fix only when agreed with Ashwin; don't silently rewrite.
 
-1. `ActivityLog::$fillable` is missing `company_id`, so audit logs never store the company.
+1. ✅ FIXED (Dec 23): `company_id` added to `ActivityLog::$fillable` and `logActivity()` uses the subject's company. Audit rows created before this have `company_id = null`, so tenant admins do not see them (super admin does); optionally backfill.
 2. ✅ FIXED (Dec 9): repository and job now pass the page explicitly: `paginate($perPage, ['*'], 'page', $filters['page'])`. Still open: the job uses a 10-min TTL while the main path uses 3 min, and it re-queries on every hit (once per 30s lock window).
 3. `CheckPermission` lets any request through when route `{id}` equals the user's own id. That allows self-**delete** without `delete_users`.
 4. The single-user cache key depends on the *viewer's* scope, so an update or delete by a super admin leaves the company-scoped key stale (and vice versa) for up to 10 min.
@@ -120,6 +124,7 @@ Fix only when agreed with Ashwin; don't silently rewrite.
 8. Empty `down()` in `add_company_id_to_users` and `add_deleted_at_to_users` migrations.
 9. Telescope gate has no emails configured. No real tests yet (only examples). README is the Laravel default.
 10. The handoff mentions "ID encoding/decoding helpers", but none exist in this codebase.
+11. The two new endpoints (`/activity-logs`, `/dashboard/signups`) are **GET** (convention says new routes use POST), have **no permission middleware** (any authenticated user, including role `user`, can read the company's activity log), and their controllers query models directly instead of going through Service → Repository. Decide: keep GET for read-only endpoints (and update the convention), add a permission such as `view_activity_logs`, and move the queries into a service/repository.
 
 ## How to work with Ashwin
 
