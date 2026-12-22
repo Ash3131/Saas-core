@@ -23,7 +23,7 @@ class UserService
     {
         ActivityLog::create([
             'user_id' => auth()->id(),
-            'company_id' => auth()->user()?->company_id,
+            'company_id' => $model->company_id ?? auth()->user()?->company_id,
             'action' => $action,
             'subject_type' => get_class($model),
             'subject_id' => $model->id,

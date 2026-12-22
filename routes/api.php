@@ -2,6 +2,8 @@
 use Illuminate\Http\Request;
 use App\Http\Controllers\API\AuthController;
 use App\Http\Controllers\API\UserController;
+use App\Http\Controllers\API\ActivityLogController;
+use App\Http\Controllers\API\DashboardController;
 
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
@@ -18,6 +20,10 @@ Route::middleware('auth:sanctum')->group(function () {
     // Notifications
     Route::get('/notifications', [UserController::class, 'notifications']);
     Route::post('/notifications-read-all', [UserController::class, 'markAsReadAll']);
+
+    // Dashboard
+    Route::get('/dashboard/signups', [DashboardController::class, 'signups']);
+    Route::get('/activity-logs', [ActivityLogController::class, 'index']);
 
     // Users
     Route::prefix('users')->group(function () {
