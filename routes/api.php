@@ -4,6 +4,7 @@ use App\Http\Controllers\API\AuthController;
 use App\Http\Controllers\API\UserController;
 use App\Http\Controllers\API\ActivityLogController;
 use App\Http\Controllers\API\DashboardController;
+use App\Http\Controllers\API\CompanyController;
 
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
@@ -24,6 +25,9 @@ Route::middleware('auth:sanctum')->group(function () {
     // Dashboard
     Route::get('/dashboard/signups', [DashboardController::class, 'signups']);
     Route::get('/activity-logs', [ActivityLogController::class, 'index']);
+
+    // Companies (super admin only)
+    Route::get('/companies', [CompanyController::class, 'index']);
 
     // Users
     Route::prefix('users')->group(function () {

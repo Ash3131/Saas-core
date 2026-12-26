@@ -16,6 +16,28 @@ class AuthService
         $this->userRepo = $userRepo;
     }
 
+    // User payload shared by login, register and profile:
+    // includes role names and the flat list of permission names the dashboard needs.
+    private function userWithAccess($user)
+    {
+        $user->load('roles.permissions');
+
+        $roles = $user->roles->pluck('name')->values()->all();
+        $permissions = $user->roles
+            ->flatMap(fn ($role) => $role->permissions->pluck('name'))
+            ->unique()
+            ->values()
+            ->all();
+
+        $data = $user->toArray();
+        unset($data['roles']);
+
+        $data['roles'] = $roles;
+        $data['permissions'] = $permissions;
+
+        return $data;
+    }
+
     public function register($data)
     {
         $companyName = $data['company_name'] ?? ($data['name'] . "'s Company");
@@ -42,7 +64,7 @@ class AuthService
             'status' => true,
             'message' => 'Registration successful',
             'data' => [
-                'user' => $user,
+                'user' => $this->userWithAccess($user),
                 'company' => $company,
                 'token' => $token
             ],
@@ -68,7 +90,7 @@ class AuthService
             'status' => true,
             'message' => 'Login successful',
             'data' => [
-                'user' => $user,
+                'user' => $this->userWithAccess($user),
                 'token' => $token
             ],
             'code' => 200
@@ -88,7 +110,7 @@ class AuthService
         return [
             'status' => true,
             'message' => 'Profile fetched successfully',
-            'data' => $user,
+            'data' => $this->userWithAccess($user),
             'code' => 200
         ];
     }

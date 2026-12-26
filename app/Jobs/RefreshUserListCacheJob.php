@@ -27,7 +27,7 @@ class RefreshUserListCacheJob implements ShouldQueue
 
     public function handle()
     {
-            $query = User::query();
+            $query = User::with('roles');
 
             if ($this->companyId) {
                 $query->where('company_id', $this->companyId);
@@ -39,6 +39,14 @@ class RefreshUserListCacheJob implements ShouldQueue
                 $query->where(function ($q) use ($search) {
                     $q->where('name', 'like', "%{$search}%")
                       ->orWhere('email', 'like', "%{$search}%");
+                });
+            }
+
+            if (!empty($this->filters['role'])) {
+                $role = $this->filters['role'];
+
+                $query->whereHas('roles', function ($q) use ($role) {
+                    $q->where('name', $role);
                 });
             }
 
@@ -59,7 +67,12 @@ class RefreshUserListCacheJob implements ShouldQueue
 
             $result = [
                 'data' => collect($data->items())
-                    ->map(fn($u) => $u->toArray())
+                    ->map(function ($u) {
+                        $row = $u->toArray();
+                        $row['roles'] = $u->roles->pluck('name')->values()->all();
+
+                        return $row;
+                    })
                     ->toArray(),
 
                 'meta' => [

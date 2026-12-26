@@ -17,11 +17,11 @@ SaaS Core is a production-oriented, multi-tenant SaaS platform built by Ashwin a
 
 | Item | Value |
 |---|---|
-| OS / server | Windows + Laravel Herd |
-| Local URL | `http://saas-core.test` (API at `/api/...`) |
+| OS / server | Windows + standalone PHP (`C:\php\php84\php.exe`) |
+| Local URL | `http://127.0.0.1:8000` (API at `/api/...`) via `php artisan serve --host=127.0.0.1 --port=8000` |
 | PHP / Laravel | PHP ^8.3, Laravel ^13 |
 | DB | MySQL, database `saas_db` |
-| Cache / queue | Redis (`CACHE_STORE=redis`, `QUEUE_CONNECTION=redis`, `REDIS_CLIENT=phpredis`; `predis/predis` is also installed) |
+| Cache / queue | Redis (`CACHE_STORE=redis`, `QUEUE_CONNECTION=redis`, `REDIS_CLIENT=predis`; `predis/predis` installed) |
 | Auth | Laravel Sanctum, bearer tokens |
 | Debugging | Laravel Telescope |
 | Mail | Mailtrap (SMTP) |
@@ -67,11 +67,14 @@ Route → Controller → Service → Repository (via Interface) → Model / DB
 ### Auth (`AuthController` → `AuthService` → `UserRepository`)
 - `POST /api/register`: creates a **Company** (from `company_name`, or "<name>'s Company"), the user, assigns the `user` role, returns a token
 - `POST /api/login`, `GET /api/profile`, `POST /api/logout` (logout deletes **all** of the user's tokens)
+- `login`, `register` and `profile` return `user` with `roles` (role name strings) and `permissions` (flat unique permission name strings) for the dashboard's role-based UI
 
 ### Multi-tenancy: shared database, `company_id` column
 - `companies` table; `users.company_id` (nullable FK). Super admin has `company_id = null`.
 - `App\Models\Scopes\CompanyScope` (global scope on `User`): no auth user → no filter; `super_admin` → no filter; otherwise `where company_id = auth company`.
 - `User::booted()` `creating` hook auto-fills `company_id` and `created_by` from the auth user.
+- `UserService` company rules: a super admin must send an existing `company_id` when creating a user and can change a non-super-admin user's company on update; admins are forced to their own `company_id` on create and get 403 if they send `company_id` on update; a super admin's own company cannot be changed.
+- `UserRepository::update()` sets `company_id` explicitly (it is not mass-fillable) and bumps both the old and new company list versions when a user moves.
 - Services also do explicit tenant checks (`isUnauthorizedTenant`) and load records with `withoutGlobalScope(CompanyScope::class)` so they can return 403 instead of 404.
 - Note: this is **not** the database-per-tenant approach Ashwin used at Acadle. Don't assume that design here.
 
@@ -80,19 +83,25 @@ Route → Controller → Service → Repository (via Interface) → Model / DB
 - Roles: `super_admin` (all), `admin` (view/create/update users), `user` (view_users)
 - Permissions: `view_users`, `create_users`, `update_users`, `delete_users`
 - `User::hasRole()`, `User::hasPermission()`; middleware alias `permission:<name>` (`App\Http\Middleware\CheckPermission`), registered in `bootstrap/app.php`
+- Role assignment (`UserService`): `admin` and `super_admin` can give new/existing users the `admin` or `user` role. `super_admin` cannot be assigned from the dashboard. Nobody can change their own role, `super_admin` accounts cannot have their role changed here, and admins can only manage roles inside their own company. Regular users hitting self-update with `role` get 403.
+- Company assignment: super admin picks the company on create (required) and can change it on update for non-super-admin users; admin create silently uses the admin's company.
 
 ### Users (`/api/users`, auth:sanctum + permission middleware)
 | Method | Route | Permission |
 |---|---|---|
-| GET | `/users` (search, sort_by, sort_order, per_page, page) | view_users |
+| GET | `/users` (search, role, sort_by, sort_order, per_page, page; rows include `roles` names) | view_users |
 | GET | `/users/{id}` | view_users |
-| POST | `/users/store` | create_users |
-| PUT | `/users/{id}` (name, email, password only) | update_users |
+| POST | `/users/store` (name, email, password, optional `role`: `admin`\|`user` defaults to `user`; `company_id` required for super_admin, ignored for admin) | create_users |
+| PUT | `/users/{id}` (name, email, password, optional `role`: `admin`\|`user`; optional `company_id` for super_admin) | update_users |
 | DELETE | `/users/{id}` (soft delete) | delete_users |
+
+- `GET /api/companies` (auth:sanctum, super_admin only): returns `[{ id, name }]` ordered by name for the dashboard's company selector; non-super-admins get 403.
+- User list caching (`UserRepository::getAll()` + `RefreshUserListCacheJob`) eager-loads `roles`, maps them to name arrays, and supports the `role` filter; the role filter is part of the cache key.
+- `UserService::updateUser()` logs a `role` field in activity logs when the role changes (with `name` kept so the log has a label); company changes are logged as `company_id` like any other changed column.
 
 ### Audit logs
 `activity_logs` table / `ActivityLog` model. `UserService::logActivity()` records created/updated/deleted with old/new values (updates log only changed fields). `company_id` is now stored (the affected user's company, else the actor's). `ActivityLog::actor()` loads the user without `CompanyScope`.
-- `GET /api/activity-logs?per_page=` (default 8, max 50): `data` = id, action, subject (`User #12`), label (name), actor, created_at; non-super-admins only see their `company_id`.
+- `GET /api/activity-logs?per_page=&page=&search=&action=&from=YYYY-MM-DD&to=YYYY-MM-DD` (default per_page 8, max 50): `data` = id, action, subject (`User #12`), label (name), actor, created_at; non-super-admins only see their `company_id`. Filters: `action` (`created|updated|deleted`), `search` (old/new values JSON, subject type/id, actor name/email), inclusive `from`/`to` dates on `created_at`.
 
 ### Dashboard (added Dec 23)
 - `GET /api/dashboard/signups?days=7` (1 to 30): signups per day with zero-filled days; `meta` = days, total. `CompanyScope` and soft deletes apply automatically.
@@ -115,7 +124,7 @@ Fix only when agreed with Ashwin; don't silently rewrite.
 
 1. ✅ FIXED (Dec 23): `company_id` added to `ActivityLog::$fillable` and `logActivity()` uses the subject's company. Audit rows created before this have `company_id = null`, so tenant admins do not see them (super admin does); optionally backfill.
 2. ✅ FIXED (Dec 9): repository and job now pass the page explicitly: `paginate($perPage, ['*'], 'page', $filters['page'])`. Still open: the job uses a 10-min TTL while the main path uses 3 min, and it re-queries on every hit (once per 30s lock window).
-3. `CheckPermission` lets any request through when route `{id}` equals the user's own id. That allows self-**delete** without `delete_users`.
+3. `CheckPermission` lets any request through when route `{id}` equals the user's own id. That allows self-**delete** without `delete_users` (role changes are guarded in `UserService`, not by this middleware).
 4. The single-user cache key depends on the *viewer's* scope, so an update or delete by a super admin leaves the company-scoped key stale (and vice versa) for up to 10 min.
 5. `getAll()` receives `$request->all()`: unknown params grow the set of cache keys, and `per_page` is unbounded. ✅ FIXED (Dec 10): `sort_by` is whitelisted to `['id','name','email','created_at']` and `sort_order` to asc/desc in repository and job.
    - ✅ Dec 9: default ordering is now `latest()->orderByDesc('id')` (stable tiebreaker for pagination) in repository and job.

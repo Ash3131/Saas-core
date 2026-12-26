@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\API;
 
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use App\Services\UserService;
 use App\Services\Cache\UserCacheService;
 use App\Http\Controllers\API\BaseAPIController;
@@ -20,6 +21,10 @@ class UserController extends BaseAPIController
 
     public function index(Request $request)
     {
+        $request->validate([
+            'role' => 'sometimes|nullable|string|in:super_admin,admin,user',
+        ]);
+
         return $this->handleResponse(
             $this->userService->getUsers($request->all())
         );
@@ -38,6 +43,12 @@ class UserController extends BaseAPIController
             'name' => 'sometimes|string|max:255',
             'email' => "sometimes|email|unique:users,email,$id",
             'password' => 'sometimes|min:6',
+            'role' => 'sometimes|string|in:admin,user',
+            'company_id' => [
+                'sometimes',
+                'integer',
+                Rule::exists('companies', 'id'),
+            ],
         ]);
 
         return $this->handleResponse(
@@ -47,10 +58,18 @@ class UserController extends BaseAPIController
 
     public function store(Request $request)
     {
+        $isSuperAdmin = $request->user()->hasRole('super_admin');
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|unique:users,email',
             'password' => 'required|min:6',
+            'role' => 'sometimes|string|in:admin,user',
+            'company_id' => [
+                Rule::requiredIf($isSuperAdmin),
+                'integer',
+                Rule::exists('companies', 'id'),
+            ],
         ]);
     
         return $this->handleResponse(

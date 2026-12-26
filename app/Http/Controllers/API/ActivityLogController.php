@@ -12,6 +12,10 @@ class ActivityLogController extends BaseAPIController
     {
         $validated = $request->validate([
             'per_page' => 'sometimes|integer|min:1|max:50',
+            'search' => 'sometimes|nullable|string|max:255',
+            'action' => 'sometimes|nullable|string|in:created,updated,deleted',
+            'from' => 'sometimes|nullable|date_format:Y-m-d',
+            'to' => 'sometimes|nullable|date_format:Y-m-d',
         ]);
 
         $perPage = (int) ($validated['per_page'] ?? 8);
@@ -21,6 +25,33 @@ class ActivityLogController extends BaseAPIController
 
         if (!$user->hasRole('super_admin')) {
             $query->where('company_id', $user->company_id);
+        }
+
+        if (!empty($validated['action'])) {
+            $query->where('action', $validated['action']);
+        }
+
+        if (!empty($validated['search'])) {
+            $search = $validated['search'];
+
+            $query->where(function ($q) use ($search) {
+                $q->where('old_values', 'like', "%{$search}%")
+                    ->orWhere('new_values', 'like', "%{$search}%")
+                    ->orWhere('subject_type', 'like', "%{$search}%")
+                    ->orWhere('subject_id', 'like', "%{$search}%")
+                    ->orWhereHas('actor', function ($actorQuery) use ($search) {
+                        $actorQuery->where('name', 'like', "%{$search}%")
+                            ->orWhere('email', 'like', "%{$search}%");
+                    });
+            });
+        }
+
+        if (!empty($validated['from'])) {
+            $query->whereDate('created_at', '>=', $validated['from']);
+        }
+
+        if (!empty($validated['to'])) {
+            $query->whereDate('created_at', '<=', $validated['to']);
         }
 
         $logs = $query->paginate($perPage);

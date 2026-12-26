@@ -121,7 +121,7 @@ class UserRepository implements UserRepositoryInterface
 
         Cache::increment("{$prefix}:miss");
 
-        $query = User::query();
+        $query = User::with('roles');
 
         if ($companyId) {
             $query->where('company_id', $companyId);
@@ -133,6 +133,14 @@ class UserRepository implements UserRepositoryInterface
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%$search%")
                   ->orWhere('email', 'like', "%$search%");
+            });
+        }
+
+        if (!empty($filters['role'])) {
+            $role = $filters['role'];
+
+            $query->whereHas('roles', function ($q) use ($role) {
+                $q->where('name', $role);
             });
         }
 
@@ -152,7 +160,12 @@ class UserRepository implements UserRepositoryInterface
         $data = $query->paginate($perPage, ['*'], 'page', $filters['page']);
 
         $result = [
-            'data' => collect($data->items())->map(fn($u) => $u->toArray())->toArray(),
+            'data' => collect($data->items())->map(function ($u) {
+                $row = $u->toArray();
+                $row['roles'] = $u->roles->pluck('name')->values()->all();
+
+                return $row;
+            })->toArray(),
             'meta' => [
                 'current_page' => $data->currentPage(),
                 'last_page' => $data->lastPage(),
@@ -178,11 +191,16 @@ class UserRepository implements UserRepositoryInterface
     public function update($id, $data)
     {
         $user = User::find($id);
-        Log::info('INCREMENT VERSION for company: ' . $user->company_id);
-
 
         if (!$user) {
             return null;
+        }
+
+        $oldCompanyId = $user->company_id;
+
+        if (array_key_exists('company_id', $data)) {
+            $user->company_id = $data['company_id'];
+            unset($data['company_id']);
         }
 
         $user->update($data);
@@ -193,8 +211,11 @@ class UserRepository implements UserRepositoryInterface
             $this->cache->getUserTTL()
         );
 
-        // Increment both scopes
+        // Increment both scopes (+ the old company if the user moved)
         $this->cache->incrementUserListVersion($user->company_id);
+        if ($oldCompanyId !== $user->company_id) {
+            $this->cache->incrementUserListVersion($oldCompanyId);
+        }
         $this->cache->incrementUserListVersion(null);
 
         // Warm both
