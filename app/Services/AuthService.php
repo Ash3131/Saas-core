@@ -125,7 +125,8 @@ class AuthService
             ];
         }
     
-        $user->tokens()->delete();
+        // Only end this device's session; other devices stay logged in
+        $user->currentAccessToken()?->delete();
     
         return [
             'status' => true,

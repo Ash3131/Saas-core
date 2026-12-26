@@ -25,20 +25,23 @@ class RolePermissionSeeder extends Seeder
         $update = Permission::firstOrCreate(['name' => 'update_users']);
         $delete = Permission::firstOrCreate(['name' => 'delete_users']);
         $create = Permission::firstOrCreate(['name' => 'create_users']);
+        $viewLogs = Permission::firstOrCreate(['name' => 'view_activity_logs']);
 
         // Attach permissions to super_admin
         $superAdmin->permissions()->syncWithoutDetaching([
             $view->id,
             $update->id,
             $delete->id,
-            $create->id
+            $create->id,
+            $viewLogs->id
         ]);
 
         // Attach permissions to admin
         $admin->permissions()->syncWithoutDetaching([
             $view->id,
             $update->id,
-            $create->id
+            $create->id,
+            $viewLogs->id
         ]);
 
         // Attach limited permissions to user
