@@ -249,4 +249,15 @@ class UserRepository implements UserRepositoryInterface
 
         return true;
     }
+
+    public function updatePassword($user, string $password)
+    {
+        // 'password' is cast to hashed on the model, so it is hashed on save
+        $user->forceFill(['password' => $password])->save();
+
+        // Log the user out everywhere after a password reset
+        $user->tokens()->delete();
+
+        return $user;
+    }
 }

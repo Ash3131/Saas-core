@@ -22,10 +22,10 @@ class CheckPermission
             return $next($request);
         }
 
-        // Allow self-update
+        // Allow self-update only. Deleting yourself always needs delete_users.
         $routeId = $request->route('id');
 
-        if ($routeId && $user && $user->id == $routeId) {
+        if ($permission === 'update_users' && $routeId && $user && $user->id == $routeId) {
             return $next($request);
         }
 
